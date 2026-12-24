@@ -12,6 +12,10 @@ python3 -m http.server 8000
 
 이렇게 열면 기록은 그 브라우저의 localStorage에만 저장되고, Claude 기능은 숨겨집니다. claude.ai 아티팩트로 열면 계정별 비공개 저장소와 Claude 추천을 쓸 수 있습니다.
 
+## GitHub Pages 배포
+
+저장소의 Settings > Pages에서 Source를 `Deploy from a branch`, 브랜치를 `main`, 폴더를 `/ (root)`로 고르면 됩니다. 이후 `main`에 올릴 때마다 자동으로 다시 배포됩니다. 비공개 저장소에서는 GitHub 유료 요금제가 필요합니다.
+
 ## 파일
 
 | 파일 | 내용 |

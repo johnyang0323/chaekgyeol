@@ -312,6 +312,10 @@ const ACT = {
   nope: t => { const b = item(t), was = profile; if (!guard()) return; saveMeta('profile', {...profile, nope: [...(profile.nope || []), b.title]}); toast(`『${b.title}』은(는) 이제 추천하지 않을게요.`, '되돌리기', () => saveMeta('profile', {...profile, nope: was.nope || []})); },
   export: async () => { const data = JSON.stringify({app: 'chaekgyeol', books, profile}, null, 1);
     if (downloads) try { await downloads.save({filename: `책결-${today()}.json`, data}); return toast('백업 파일을 저장했어요.'); } catch (e) { if (e?.code === 'declined') return; }
+    if (!window.claude) { // 일반 웹사이트로 열었을 때는 브라우저가 바로 내려받는다
+      const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([data], {type: 'application/json'})); l.download = `chaekgyeol-${today()}.json`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 10000);
+      return toast('백업 파일을 내려받았어요.');
+    }
     try { await navigator.clipboard.writeText(data); toast('파일 대신 클립보드에 복사했어요. 메모장에 붙여 넣어 보관하세요.'); } catch { toast('이 화면에서는 백업을 저장할 수 없어요.'); } }
 };
 const item = t => { const r = t.closest('[data-src]'); return (r.dataset.src === 'a' ? ai.items : recs)[r.dataset.i]; };
