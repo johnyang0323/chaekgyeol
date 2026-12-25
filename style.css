@@ -126,6 +126,10 @@ details[open]>summary{margin-bottom:6px}
 #askq{margin:10px 0}#f-review{margin-top:10px;line-height:1.75}
 #quotes{list-style:none;margin:0;padding:0}#quotes li{display:flex;gap:10px;align-items:start;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .addq{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:8px;margin-top:10px;align-items:start}
+.small{width:min(440px,calc(100% - 32px))}#aul button{background:none;border-color:transparent;color:var(--acc);padding:9px 6px}#aul button:hover{text-decoration:underline}
+#au .edb>.main{justify-self:stretch}#au p:empty,#aul:empty{display:none}#aumsg{font-weight:600}
+#acct{margin-left:auto;max-width:190px}#acct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notice button{margin-left:8px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px 8px 18px;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 32px);z-index:9;min-height:52px}
 #toast button{background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 @media(max-width:640px){
@@ -135,7 +139,8 @@ details[open]>summary{margin-bottom:6px}
  .now{grid-template-columns:minmax(0,1fr)}
  .months{gap:2px}.months em{display:none}.months i{max-width:none}
  .pick{grid-template-columns:96px minmax(0,1fr)}.cover{width:96px}.cover b{font-size:14px}
- dialog{width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0;margin:0}dialog header,dialog footer{padding:10px 16px}dialog footer{flex-wrap:wrap}dialog footer p:not(:empty){flex:1 0 100%}dialog footer .quiet{margin-right:auto}.edb{padding:16px}
+ #acct{order:2;max-width:55%}
+ dialog:not(.small){width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0;margin:0}dialog header,dialog footer{padding:10px 16px}dialog footer{flex-wrap:wrap}dialog footer p:not(:empty){flex:1 0 100%}dialog footer .quiet{margin-right:auto}.edb{padding:16px}
  .addq{grid-template-columns:84px minmax(0,1fr)}.addq textarea{grid-column:1/-1}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

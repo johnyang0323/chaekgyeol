@@ -10,7 +10,20 @@
 python3 -m http.server 8000
 ```
 
-이렇게 열면 기록은 그 브라우저의 localStorage에만 저장되고, Claude 기능은 숨겨집니다. claude.ai 아티팩트로 열면 계정별 비공개 저장소와 Claude 추천을 쓸 수 있습니다.
+로그인하지 않으면 기록은 그 브라우저의 localStorage에만 저장됩니다. Supabase를 연결하면 이메일 계정으로 로그인해 여러 기기에서 같은 책장을 쓸 수 있습니다. claude.ai 아티팩트로 열면 계정별 비공개 저장소와 Claude 추천을 쓸 수 있습니다.
+
+## Supabase 계정
+
+이메일과 비밀번호로 가입하고, 메일의 링크를 눌러 인증해야 로그인됩니다.
+
+1. `supabase/migrations`의 SQL을 프로젝트에 적용합니다. 행 수준 보안(RLS)으로 각자 자기 책만 읽고 쓸 수 있습니다.
+2. Authentication 설정에서 Email 로그인과 Confirm email을 켭니다.
+3. URL Configuration의 Site URL과 Redirect URLs에 사이트 주소(`https://johnyang0323.github.io/chaekgyeol/`)를 넣습니다.
+4. `config.js`에 프로젝트 주소와 publishable 키를 넣습니다. 이 키는 공개되어도 되지만, secret 키나 service_role 키는 절대 넣지 마세요.
+
+Supabase 기본 메일 발송은 시간당 2통이고 프로젝트 팀원 주소로만 갑니다. 다른 사람도 가입하게 하려면 Custom SMTP를 설정해야 합니다.
+
+`config.js`를 비워 두면 계정 기능이 꺼집니다.
 
 ## GitHub Pages 배포
 
@@ -25,6 +38,10 @@ python3 -m http.server 8000
 | `books.js` | 추천 목록 112권과 분야, 주제, 연령대 분류 |
 | `reco.js` | 추천 점수와 추천 이유 계산 |
 | `app.js` | 저장, 화면, 편집, Claude 연동 |
+| `config.js` | Supabase 프로젝트 주소와 공개용 키 |
+| `cloud.js` | Supabase 로그인과 저장 통신 |
+| `supabase/migrations/` | 테이블, 권한, RLS 정책 |
+| `vendor/` | supabase-js 2.120.0 (MIT) |
 | `test/reco.test.js` | 추천 목록과 추천 로직 검사 |
 
 ## 테스트

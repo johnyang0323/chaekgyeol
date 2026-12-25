@@ -10,7 +10,7 @@ const cloth = t => CLOTH[hash(t) % CLOTH.length];
 const LS = 'chaekgyeol-v1';
 
 /* ---------- 상태와 저장 ---------- */
-let books = [], profile = {}, ai = null, ready = false, mode = 'wait', col = null, root = null, slow = false;
+let books = [], profile = {}, ai = null, ready = false, mode = 'wait', uid = null, mail = '', rev = 0, col = null, root = null, slow = false;
 let sample = null, downloads = null;
 let ui = {view:'shelf', status:'all', note:'all', mood:'', len:'', page:0, year:0, ed:null, aiq:''};
 
@@ -28,7 +28,7 @@ function put(key, fn) {
 }
 const clean = o => JSON.parse(JSON.stringify(o));
 async function saveBook(b) {
-  b = clean({...b, updated: Date.now()});
+  rev++; b = clean({...b, updated: Date.now()});
   if (mode === 'cloud') await put(b.id, () => col.doc(b.id).set(b));
   const i = books.findIndex(x => x.id === b.id), was = books;
   books = i < 0 ? [...books, b] : books.map(x => x.id === b.id ? b : x);
@@ -36,18 +36,20 @@ async function saveBook(b) {
   render();
 }
 async function dropBook(id) {
+  rev++;
   if (mode === 'cloud') await put(id, () => col.doc(id).delete());
   books = books.filter(b => b.id !== id);
   if (mode === 'local') writeLocal();
   render();
 }
 async function saveMeta(name, val) {
+  rev++;
   if (name === 'profile') profile = val; else ai = val;
   render();
   try { mode === 'cloud' ? await put(name, () => root.doc(name).set(clean(val))) : writeLocal(); }
   catch (e) { fail(e); }
 }
-const why = e => e?.code === 'quota_exceeded' ? '저장 공간이 가득 찼어요.' : e?.code === 'invalid_argument' ? '이 계정에는 저장 권한이 없어요.' : '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+const why = e => e?.code === 'quota_exceeded' ? '저장 공간이 가득 찼어요.' : e?.code === 'invalid_argument' ? '이 계정에는 저장 권한이 없어요.' : ['PGRST301', 'PGRST303', '42501'].includes(e?.code) ? '로그인이 풀렸어요. 다시 로그인한 뒤 저장해 주세요.' : e?.code === '23514' ? '너무 길거나 형식이 맞지 않는 칸이 있어 저장하지 못했어요.' : '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
 const fail = e => toast(why(e));
 const newId = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const find = id => books.find(b => b.id === id);
@@ -58,7 +60,7 @@ let undo = null, tt;
 function toast(msg, label, fn) {
   undo = fn; $('toast').innerHTML = `<span>${esc(msg)}</span>${label ? `<button data-act="undo">${esc(label)}</button>` : ''}`;
   // 열린 대화상자 위에도 보이도록 자리를 옮긴다
-  ($('ed').open ? $('ed') : document.body).append($('toast'));
+  ($('ed').open ? $('ed') : $('au').open ? $('au') : document.body).append($('toast'));
   $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, label ? 8000 : 4000);
 }
 const run = p => Promise.resolve(p).catch(fail);
@@ -299,6 +301,7 @@ const askQ = () => busyBtn($('askq'), '질문을 만드는 중', async cur => {
 
 /* ---------- 이벤트 ---------- */
 const ACT = {
+  acct: () => openAuth(uid ? 'me' : 'login'), auclose: () => closeAuth(), automode: t => openAuth(t.dataset.m), resend: t => resend(t), logout: () => logout(), reload: () => loadCloud(),
   add: () => guard() && openEd({id: newId(), created: Date.now(), status: ui.status === 'all' ? 'reading' : ui.status, ...(ui.status === 'all' || ui.status === 'reading' ? {start: today()} : {})}),
   quick: () => { location.hash = 'taste'; setTimeout(() => $('quick').scrollIntoView(), 60); },
   close: () => closeEd(), discard: () => closeEd(true),
@@ -342,6 +345,7 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id === 'edf') submitEd();
+  else if (e.target.id === 'auf') submitAuth();
   else if (e.target.id === 'aiform') askAi();
   else if (e.target.dataset.page) { const x = {...find(e.target.dataset.page)}, inp = e.target.querySelector('input'); if (inp.value === '') return inp.focus();
     x.page = Math.max(0, Math.min(+inp.value, x.pages || 9999)); inp.blur();
@@ -355,6 +359,7 @@ $('ed').addEventListener('input', e => {
   if (k !== 'review') rEd();
 });
 $('ed').addEventListener('cancel', e => { e.preventDefault(); closeEd(); });
+$('au').addEventListener('cancel', e => { e.preventDefault(); closeAuth(); });
 $('q').addEventListener('input', render); $('sort').addEventListener('change', render);
 $('goal').addEventListener('change', e => saveMeta('profile', {...profile, goal: +e.target.value || 0}));
 $('memo').addEventListener('change', e => saveMeta('profile', {...profile, memo: e.target.value.trim()}));
@@ -377,13 +382,92 @@ function tidy(b) {
 }
 async function bring(L) { for (const b of L) { const x = byTitle(b.title); await saveBook(x ? {...b, id: x.id} : b); } }
 
+/* ---------- 계정 (Supabase) ---------- */
+const AUTH = {
+  login: {h: '로그인', t: '로그인하면 어느 기기에서든 같은 책장이 열려요.', go: '로그인', mail: 1, pw: 'current-password', l: [['signup', '계정 만들기'], ['forgot', '비밀번호를 잊었어요']]},
+  signup: {h: '계정 만들기', t: '이메일로 인증 링크를 보내 드려요. 링크를 눌러야 가입이 끝납니다.', go: '인증 메일 받기', mail: 1, pw: 'new-password', l: [['login', '이미 계정이 있어요']]},
+  forgot: {h: '비밀번호 다시 정하기', t: '가입한 이메일로 비밀번호를 바꿀 수 있는 링크를 보내 드려요.', go: '링크 받기', mail: 1, l: [['login', '로그인으로 돌아가기']]},
+  reset: {h: '새 비밀번호', t: '앞으로 쓸 비밀번호를 적어 주세요.', go: '비밀번호 바꾸기', pw: 'new-password', l: []},
+  sent: {h: '메일을 확인해 주세요', l: [['resend', '인증 메일 다시 받기'], ['login', '로그인']]},
+  me: {h: '내 계정', l: [['logout', '로그아웃'], ['reset', '비밀번호 바꾸기']]}
+};
+const AUERR = {invalid_credentials: '이메일이나 비밀번호가 맞지 않아요.', email_address_invalid: '쓸 수 없는 이메일 주소예요.', validation_failed: '이메일 주소를 다시 확인해 주세요.',
+  over_email_send_rate_limit: '메일을 너무 자주 보냈어요. 잠시 뒤 다시 시도해 주세요.', over_request_rate_limit: '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.',
+  email_address_not_authorized: '지금은 이 주소로 메일을 보낼 수 없어요. 사이트 운영자의 메일 발송 설정이 필요해요.', weak_password: '더 길거나 복잡한 비밀번호로 정해 주세요.',
+  same_password: '지금 쓰는 비밀번호와 달라야 해요.', user_already_exists: '이미 가입한 이메일이에요. 로그인해 주세요.', email_exists: '이미 가입한 이메일이에요. 로그인해 주세요.', signup_disabled: '지금은 새로 가입할 수 없어요.', session_not_found: '링크가 만료됐어요. 다시 요청해 주세요.'};
+const auErr = e => AUERR[e?.code] || (e?.status >= 500 || !e?.status ? '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' : '처리하지 못했어요. 다시 시도해 주세요.');
+let au = 'login', recovering = false;
+function openAuth(m, msg = '') {
+  if (m === 'logout') return logout(); if (m === 'resend') return;
+  const a = AUTH[au = m];
+  $('auh').textContent = a.h; $('aumsg').textContent = msg;
+  $('aut').textContent = m === 'sent' ? `${mail}로 인증 링크를 보냈어요. 메일의 링크를 누르면 가입이 끝납니다. 몇 분이 지나도 오지 않으면 스팸함을 확인해 주세요. 이미 가입한 주소라면 새 메일이 오지 않으니 로그인해 주세요.` : m === 'me' ? `${mail} 계정에 책 ${books.length}권이 저장돼 있어요.` : a.t;
+  $('l-mail').hidden = !a.mail; $('l-pw').hidden = !a.pw; $('augo').hidden = !a.go; $('augo').textContent = a.go || '';
+  $('pwh').hidden = a.pw !== 'new-password'; $('pwl').textContent = m === 'reset' ? '새 비밀번호' : '비밀번호'; $('au-pw').autocomplete = a.pw || 'off'; $('au-pw').value = '';
+  if (a.mail && mail && !$('au-mail').value) $('au-mail').value = mail;
+  $('aul').innerHTML = a.l.map(([k, t]) => `<button type="button" data-act="${k === 'resend' ? 'resend' : 'automode'}" data-m="${k}">${t}</button>`).join('');
+  if (!$('au').open) $('au').showModal();
+  (a.mail && !$('au-mail').value ? $('au-mail') : a.pw ? $('au-pw') : a.mail ? $('au-mail') : $('auh')).focus();
+}
+function closeAuth() { recovering = false; $('au-pw').value = ''; $('au').close(); if (!$('toast').hidden) document.body.append($('toast')); }
+async function submitAuth() {
+  const a = AUTH[au], m = $('au-mail').value.trim(), pw = $('au-pw').value, say = t => { $('aumsg').textContent = t; }; if (!a.go) return;
+  if (a.mail && !/^\S+@\S+\.\S+$/.test(m)) { say('이메일 주소를 확인해 주세요.'); return $('au-mail').focus(); }
+  if (a.pw && !pw) { say('비밀번호를 적어 주세요.'); return $('au-pw').focus(); }
+  if (a.pw === 'new-password' && pw.length < 8) { say('비밀번호는 8자 이상이어야 해요.'); return $('au-pw').focus(); }
+  if (a.mail) mail = m;
+  $('augo').disabled = true; say('확인하는 중');
+  try {
+    if (au === 'login') { await Cloud.signIn(m, pw); closeAuth(); }
+    else if (au === 'signup') { await Cloud.signUp(m, pw); if (!uid) openAuth('sent'); }
+    else if (au === 'forgot') { await Cloud.forgot(m); say('가입한 주소라면 곧 메일이 도착해요. 메일의 링크를 눌러 주세요.'); }
+    else if (au === 'reset') { await Cloud.setPassword(pw); closeAuth(); toast('비밀번호를 바꿨어요.'); }
+  } catch (e) { if (e?.code === 'email_not_confirmed') openAuth('sent', '아직 이메일 인증이 끝나지 않았어요. 받은 메일의 링크를 누르거나 다시 받아 주세요.'); else say(auErr(e)); }
+  $('augo').disabled = false;
+}
+async function resend(b) {
+  b.disabled = true; $('aumsg').textContent = '보내는 중';
+  try { await Cloud.resend(mail); $('aumsg').textContent = '인증 메일을 다시 보냈어요.'; setTimeout(() => b.disabled = false, 60000); }
+  catch (e) { $('aumsg').textContent = auErr(e); b.disabled = false; }
+}
+async function logout() { try { await Cloud.signOut(); closeAuth(); toast('로그아웃했어요. 책은 계정에 그대로 있어요.'); } catch (e) { $('aumsg').textContent = auErr(e); } }
+function onUser(ev, user) {
+  if (ev === 'PASSWORD_RECOVERY') { recovering = true; openAuth('reset'); }
+  if ((user?.id || null) === uid && mode !== 'wait') return;
+  uid = user?.id || null; if (user) mail = user.email || '';
+  $('acct').innerHTML = `<span>${uid ? esc(mail) : '로그인'}</span>`; $('acct').setAttribute('aria-label', uid ? `내 계정, ${mail}` : '로그인'); $('acct').hidden = false;
+  if (uid) { if ($('au').open && !recovering) closeAuth(); loadCloud(); if (Cloud.link.type === 'signup') { Cloud.link.type = ''; toast('이메일 인증이 끝났어요. 환영합니다.'); } return; }
+  goLocal('지금은 이 브라우저에만 저장됩니다. 로그인하면 다른 기기에서도 볼 수 있어요.');
+  if (Cloud.link.error) { Cloud.link.error = ''; openAuth('login', '메일의 링크가 만료됐거나 이미 쓴 링크예요. 인증을 마쳤다면 로그인하고, 아니라면 로그인을 시도해 인증 메일을 다시 받아 주세요.'); }
+}
+let pulled = 0;
+async function loadCloud(quiet) {
+  const me = uid, r = rev;
+  if (!quiet) { books = []; profile = {}; ai = null; ready = false; slow = false; mode = 'cloud'; col = Cloud.col(me); root = Cloud.root(me); $('notice').hidden = true; render(); }
+  const t = quiet ? 0 : setTimeout(() => { if (me === uid && !ready) { slow = true; render(); } }, 10000);
+  try {
+    const d = await Cloud.pull(); if (me !== uid) return;
+    // 읽는 사이에 저장한 것이 있으면 오래된 내용으로 덮지 않는다
+    if (quiet && (r !== rev || Object.values(busy).some(Boolean))) return;
+    books = d.books; profile = d.profile || {}; pulled = Date.now();
+    if (!quiet) { ready = true; offerMove(); }
+    render();
+  } catch (e) {
+    if (quiet || me !== uid) return;
+    $('notice').hidden = false; $('notice').innerHTML = '책장을 불러오지 못했어요. <button data-act="reload">다시 시도</button>';
+  } finally { clearTimeout(t); }
+}
+// 다른 기기에서 바꾼 내용은 화면으로 돌아왔을 때 가져온다
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Cloud.on && uid && ready && !$('ed').open && Date.now() - pulled > 20000) loadCloud(true); });
+const startAccount = () => Cloud.init(onUser).catch(() => goLocal('계정 기능을 불러오지 못해 지금은 이 브라우저에만 저장됩니다. 새로 고치면 다시 연결해요.'));
+
 /* ---------- 시작 ---------- */
 $('titles').innerHTML = CATALOG.map(b => `<option value="${esc(b.title)}">${esc(b.author)}</option>`).join('');
 $('f-genre').innerHTML = '<option value="">고르지 않음</option>' + GENRES.map(g => `<option>${g}</option>`).join('');
 function goLocal(msg) { const d = readLocal(); books = (d.books || []).map(tidy).filter(Boolean); profile = d.profile || {}; ai = d.ai || null; mode = 'local'; ready = true; $('notice').hidden = false; $('notice').textContent = msg; render(); }
 async function connect() {
   const C = window.claude;
-  if (!C?.use) return goLocal('지금은 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않아요.');
+  if (!C?.use) return Cloud.on ? startAccount() : goLocal('지금은 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않아요.');
   const t = setTimeout(() => { slow = true; render(); }, 10000);
   C.use('sample').then(s => { sample = s; render(); if (ed) rEd(); }); C.use('downloads').then(d => downloads = d);
   const [db, user] = await Promise.all([C.use('db'), C.use('user')]);
@@ -398,9 +482,12 @@ async function connect() {
   root.doc('ai').onSnapshot(s => { ai = s.exists ? {...s.data()} : null; render(); }, dead);
 }
 function offerMove() {
-  const L = (readLocal().books || []).map(tidy).filter(b => b && !byTitle(b.title)); if (!L.length) return;
+  const old = readLocal(), all = (old.books || []).map(tidy).filter(Boolean), L = all.filter(b => !byTitle(b.title)); if (!L.length) return;
   const n = $('notice'); n.hidden = false; n.innerHTML = `이 브라우저에만 저장된 책 ${L.length}권이 있어요. <button id="move">내 계정 책장으로 옮기기</button>`;
-  $('move').onclick = async () => { $('move').disabled = true; try { await bring(L); localStorage.removeItem(LS); n.hidden = true; toast('모두 옮겼어요.'); } catch (e) { $('move').disabled = false; fail(e); } };
+  $('move').onclick = async () => { $('move').disabled = true; try { await bring(L); if (old.profile && !Object.keys(profile).length) await saveMeta('profile', old.profile);
+    // 계정에 같은 제목이 이미 있는 책은 옮기지 않았으므로 이 브라우저에 남겨 둔다
+    const rest = all.filter(b => !L.includes(b)); rest.length ? localStorage.setItem(LS, JSON.stringify({books: rest})) : localStorage.removeItem(LS);
+    n.hidden = true; toast(rest.length ? `${L.length}권을 옮겼어요. 계정에 이미 있는 ${rest.length}권은 그대로 뒀어요.` : '모두 옮겼어요.'); } catch (e) { $('move').disabled = false; fail(e); } };
 }
 function start(d) {
   if (d?.ui) { ui = {...ui, ...d.ui}; $('aiq').value = d.aiq || ''; }
